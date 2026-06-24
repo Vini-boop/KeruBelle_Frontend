@@ -1,24 +1,59 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import React, { useEffect } from 'react';
 import { Stack } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import 'react-native-reanimated';
+import * as SplashScreen from 'expo-splash-screen';
+import { CartProvider } from '../src/store/CartContext';
+import { AuthProvider, useAuth } from '../src/store/AuthContext';
+import { useCart } from '../src/store/CartContext';
 
-import { useColorScheme } from '@/hooks/use-color-scheme';
+SplashScreen.preventAutoHideAsync();
 
-export const unstable_settings = {
-  anchor: '(tabs)',
-};
+// Inner component so it can access both Auth and Cart contexts
+function AppNavigator() {
+    const { onLoginCallback, onLogoutCallback } = useAuth();
+    const { syncCart, resetCart } = useCart();
+
+    // Wire cart callbacks: sync on login, reset on logout.
+    // We also flush any pending session restore that happened before this
+    // effect ran (AuthContext queues it in pendingSessionUser).
+    useEffect(() => {
+        onLoginCallback.current = (user) => {
+            syncCart(user.id);
+        };
+        onLogoutCallback.current = () => {
+            resetCart();
+        };
+    }, [syncCart, resetCart]);
+
+    return (
+        <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="(auth)" />
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="product-details" options={{ headerShown: false }} />
+        </Stack>
+    );
+}
+
+import { useFonts, GreatVibes_400Regular } from '@expo-google-fonts/great-vibes';
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
+    const [fontsLoaded] = useFonts({
+        GreatVibes: GreatVibes_400Regular,
+    });
 
-  return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
-      </Stack>
-      <StatusBar style="auto" />
-    </ThemeProvider>
-  );
+    useEffect(() => {
+        if (fontsLoaded) {
+            SplashScreen.hideAsync();
+        }
+    }, [fontsLoaded]);
+
+    if (!fontsLoaded) return null;
+
+    return (
+        <AuthProvider>
+            <CartProvider>
+                <AppNavigator />
+            </CartProvider>
+        </AuthProvider>
+    );
 }
